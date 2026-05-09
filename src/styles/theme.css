@@ -1,0 +1,25 @@
+/*
+ * Element Plus theme overrides for PDF King.
+ * Keep this file under ~20 variables; anything bigger should be a custom component.
+ */
+
+:root {
+  /* Brand-neutral primary: a calm slate instead of EP's saturated blue. */
+  --el-color-primary: #2c3e50;
+  --el-color-primary-light-3: #4a5b6c;
+  --el-color-primary-light-5: #6b7a8a;
+  --el-color-primary-light-7: #aab5bf;
+  --el-color-primary-light-9: #e3e7eb;
+  --el-color-primary-dark-2: #1d2b39;
+
+  /* Slightly tighter radius for a "精美简洁" feel. */
+  --el-border-radius-base: 6px;
+  --el-border-radius-small: 4px;
+
+  /* Background slightly off-white to match the App shell. */
+  --el-bg-color: #fafafa;
+  --el-bg-color-page: #fafafa;
+
+  /* Text scale: a touch smaller for density. */
+  --el-font-size-base: 14px;
+}

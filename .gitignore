@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.vite/
+coverage/
+playwright-report/
+test-results/
+tests/fixtures/sample.pdf
+auto-imports.d.ts
+components.d.ts
+.DS_Store
+*.local
+.env
+.env.*.local
