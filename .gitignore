@@ -11,3 +11,4 @@ components.d.ts
 *.local
 .env
 .env.*.local
+.claude/settings.local.json
