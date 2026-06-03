@@ -4,7 +4,8 @@ import {
   useDocumentStore,
   type ImageAnnotation,
   type PdfSource,
-  type TextAnnotation
+  type TextAnnotation,
+  type WhiteoutAnnotation
 } from './document'
 
 const fakeSource = (pageCount = 3, fileName = 'a.pdf'): PdfSource => ({
@@ -36,6 +37,18 @@ const image = (
   w: 200,
   h: 100,
   rotation: 0,
+  ...overrides
+})
+
+const whiteout = (
+  overrides: Partial<WhiteoutAnnotation> = {}
+): Omit<WhiteoutAnnotation, 'id'> => ({
+  kind: 'whiteout',
+  x: 100,
+  y: 200,
+  w: 80,
+  h: 14,
+  fill: '#FFFFFF',
   ...overrides
 })
 
@@ -219,6 +232,75 @@ describe('useDocumentStore', () => {
       store.addAnnotation(id, image())
       store.deletePage(id)
       expect(store.annotations[id]).toBeUndefined()
+    })
+  })
+
+  describe('whiteout annotations', () => {
+    it('stores fill color and placement rect', () => {
+      const store = useDocumentStore()
+      store.importSource(fakeSource(1))
+      const id = store.pages[0]!.id
+      store.addAnnotation(id, whiteout({ x: 12, y: 34, w: 80, h: 14, fill: '#FFCC00' }))
+      const ann = store.annotations[id]?.[0]
+      expect(ann?.kind).toBe('whiteout')
+      if (ann?.kind !== 'whiteout') return
+      expect(ann.x).toBe(12)
+      expect(ann.y).toBe(34)
+      expect(ann.w).toBe(80)
+      expect(ann.h).toBe(14)
+      expect(ann.fill).toBe('#FFCC00')
+    })
+
+    it('round-trips a whiteout through undo/redo with fill and rect intact', () => {
+      const store = useDocumentStore()
+      store.importSource(fakeSource(1))
+      const id = store.pages[0]!.id
+      store.addAnnotation(id, whiteout({ fill: '#F0E68C', x: 5, y: 6, w: 7, h: 8 }))
+      const annId = store.annotations[id]![0]!.id
+      store.removeAnnotation(id, annId)
+      expect(store.annotations[id]?.length ?? 0).toBe(0)
+      store.undo()
+      const restored = store.annotations[id]?.[0]
+      expect(restored?.kind).toBe('whiteout')
+      if (restored?.kind !== 'whiteout') return
+      expect(restored.fill).toBe('#F0E68C')
+      expect(restored.x).toBe(5)
+      expect(restored.y).toBe(6)
+      expect(restored.w).toBe(7)
+      expect(restored.h).toBe(8)
+    })
+
+    it('preserves whiteouts across page reorder', () => {
+      const store = useDocumentStore()
+      store.importSource(fakeSource(3))
+      const ids = store.pages.map((p) => p.id)
+      store.addAnnotation(ids[0]!, whiteout())
+      store.movePage(ids[0]!, 2)
+      expect(store.annotations[ids[0]!]).toHaveLength(1)
+      expect(store.annotations[ids[0]!]?.[0]?.kind).toBe('whiteout')
+    })
+
+    it('removes whiteouts when their page is deleted', () => {
+      const store = useDocumentStore()
+      store.importSource(fakeSource(2))
+      const id = store.pages[0]!.id
+      store.addAnnotation(id, whiteout())
+      store.deletePage(id)
+      expect(store.annotations[id]).toBeUndefined()
+    })
+
+    it('redo replays an added whiteout', () => {
+      const store = useDocumentStore()
+      store.importSource(fakeSource(1))
+      const id = store.pages[0]!.id
+      store.addAnnotation(id, whiteout({ fill: '#123456' }))
+      store.undo()
+      expect(store.annotations[id]?.length ?? 0).toBe(0)
+      store.redo()
+      const restored = store.annotations[id]?.[0]
+      expect(restored?.kind).toBe('whiteout')
+      if (restored?.kind !== 'whiteout') return
+      expect(restored.fill).toBe('#123456')
     })
   })
 

@@ -8,12 +8,14 @@ import {
   type HighlightAnnotation as HighlightAnnotationT,
   type ImageAnnotation as ImageAnnotationT,
   type PageRef,
-  type TextAnnotation as TextAnnotationT
+  type TextAnnotation as TextAnnotationT,
+  type WhiteoutAnnotation as WhiteoutAnnotationT
 } from '@/stores/document'
 import TextAnnotation from './TextAnnotation.vue'
 import HighlightAnnotation from './HighlightAnnotation.vue'
 import DrawAnnotation from './DrawAnnotation.vue'
 import ImageAnnotation from './ImageAnnotation.vue'
+import WhiteoutAnnotation from './WhiteoutAnnotation.vue'
 
 export type ViewportLike = {
   width: number
@@ -36,7 +38,8 @@ const {
   fontSize,
   highlightOpacity,
   pendingImage,
-  selectedAnnotationId
+  selectedAnnotationId,
+  whiteoutFill
 } = useAnnotationTool()
 
 const layerRef = ref<HTMLDivElement | null>(null)
@@ -53,6 +56,9 @@ const drawAnnotations = computed(
 )
 const imageAnnotations = computed(
   () => annotations.value.filter((a): a is ImageAnnotationT => a.kind === 'image')
+)
+const whiteoutAnnotations = computed(
+  () => annotations.value.filter((a): a is WhiteoutAnnotationT => a.kind === 'whiteout')
 )
 
 const pageSize = computed(() => {
@@ -99,7 +105,7 @@ const onPointerDown = (event: PointerEvent) => {
     return
   }
 
-  if (activeTool.value === 'highlight') {
+  if (activeTool.value === 'highlight' || activeTool.value === 'whiteout') {
     dragRect.value = { x: lx, y: ly, w: 0, h: 0 }
     layerRef.value?.setPointerCapture?.(event.pointerId)
     return
@@ -170,7 +176,25 @@ const onPointerUp = (event: PointerEvent) => {
       y += h
       h = -h
     }
-    if (w > 4 && h > 4) {
+    if (activeTool.value === 'whiteout') {
+      const [pdfXLeft, pdfYBottom] = props.viewport.convertToPdfPoint(x, y + h)
+      const [pdfXRight, pdfYTop] = props.viewport.convertToPdfPoint(x + w, y)
+      const pdfW = Math.abs(pdfXRight - pdfXLeft)
+      const pdfH = Math.abs(pdfYTop - pdfYBottom)
+      if (pdfW >= 2 && pdfH >= 2) {
+        store.addAnnotation(props.page.id, {
+          kind: 'whiteout',
+          x: pdfXLeft,
+          y: pdfYBottom,
+          w: pdfW,
+          h: pdfH,
+          fill: whiteoutFill.value
+        })
+        const list = store.annotations[props.page.id] ?? []
+        const created = list[list.length - 1]
+        selectedAnnotationId.value = created?.id ?? null
+      }
+    } else if (w > 4 && h > 4) {
       const [pdfXLeft, pdfYBottom] = props.viewport.convertToPdfPoint(x, y + h)
       const [pdfXRight, pdfYTop] = props.viewport.convertToPdfPoint(x + w, y)
       store.addAnnotation(props.page.id, {
@@ -262,6 +286,16 @@ const inProgressDrawPath = computed(() => {
     @pointerup="onPointerUp"
     @pointercancel="onPointerUp"
   >
+    <!-- Whiteouts rendered first so they sit under other annotation kinds in the editor.
+         Export iterates the per-page array in order, so creating a whiteout *before* another
+         annotation places that annotation on top in both editor and export. -->
+    <WhiteoutAnnotation
+      v-for="ann in whiteoutAnnotations"
+      :key="ann.id"
+      :page-id="page.id"
+      :annotation="ann"
+      :viewport="viewport"
+    />
     <!-- Existing annotations -->
     <HighlightAnnotation
       v-for="ann in highlightAnnotations"
@@ -301,7 +335,7 @@ const inProgressDrawPath = computed(() => {
       :page-size="pageSize"
     />
 
-    <!-- In-progress drag rectangle for highlight tool -->
+    <!-- In-progress drag rectangle for highlight / whiteout tool -->
     <div
       v-if="dragRect"
       class="annotation-layer__draft-rect"
@@ -310,8 +344,8 @@ const inProgressDrawPath = computed(() => {
         top: `${Math.min(dragRect.y, dragRect.y + dragRect.h)}px`,
         width: `${Math.abs(dragRect.w)}px`,
         height: `${Math.abs(dragRect.h)}px`,
-        backgroundColor: color,
-        opacity: highlightOpacity
+        backgroundColor: activeTool === 'whiteout' ? whiteoutFill : color,
+        opacity: activeTool === 'whiteout' ? 0.6 : highlightOpacity
       }"
     />
 

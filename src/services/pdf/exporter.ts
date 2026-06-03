@@ -33,6 +33,7 @@ export type ExportResult = {
   bytes: Uint8Array
   imageEmbedErrors: ImageEmbedError[]
   cjkFontFetchErrors: CjkFontFetchError[]
+  hasWhiteouts: boolean
 }
 
 const hexToRgb = (hex: string): { r: number; g: number; b: number } => {
@@ -96,6 +97,15 @@ const hasNonLatin1TextAnnotation = (input: ExportInput, pages: PageRef[]): boole
   for (const pageRef of pages) {
     for (const ann of input.annotations[pageRef.id] ?? []) {
       if (ann.kind === 'text' && containsNonLatin1(ann.text)) return true
+    }
+  }
+  return false
+}
+
+const hasAnyWhiteout = (input: ExportInput, pages: PageRef[]): boolean => {
+  for (const pageRef of pages) {
+    for (const ann of input.annotations[pageRef.id] ?? []) {
+      if (ann.kind === 'whiteout') return true
     }
   }
   return false
@@ -210,7 +220,12 @@ const exportPagesToBytes = async (
   }
 
   const bytes = await out.save()
-  return { bytes, imageEmbedErrors, cjkFontFetchErrors }
+  return {
+    bytes,
+    imageEmbedErrors,
+    cjkFontFetchErrors,
+    hasWhiteouts: hasAnyWhiteout(input, pagesToInclude)
+  }
 }
 
 const bakeTextAnnotation = (page: PDFPage, ann: TextAnnotation, font: PDFFont): void => {
@@ -261,6 +276,19 @@ const bakeAnnotation = (page: PDFPage, ann: Annotation, helvetica: PDFFont): voi
     }
     case 'image': {
       // Image baking is handled in exportPagesToBytes (it needs the registry of pre-embedded images).
+      return
+    }
+    case 'whiteout': {
+      const { r, g, b } = hexToRgb(ann.fill)
+      page.drawRectangle({
+        x: ann.x,
+        y: ann.y,
+        width: ann.w,
+        height: ann.h,
+        color: rgb(r, g, b),
+        opacity: 1,
+        borderWidth: 0
+      })
       return
     }
   }

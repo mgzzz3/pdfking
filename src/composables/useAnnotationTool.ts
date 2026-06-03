@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import type { ImageFilePayload } from './useImageFile'
 
-export type Tool = 'select' | 'text' | 'highlight' | 'draw' | 'image'
+export type Tool = 'select' | 'text' | 'highlight' | 'draw' | 'image' | 'whiteout'
 
 const activeTool = ref<Tool>('select')
 const color = ref('#FFEB3B')
@@ -10,6 +10,7 @@ const fontSize = ref(14)
 const highlightOpacity = ref(0.4)
 const pendingImage = ref<ImageFilePayload | null>(null)
 const selectedAnnotationId = ref<string | null>(null)
+const whiteoutFill = ref('#FFFFFF')
 
 export const useAnnotationTool = () => ({
   activeTool,
@@ -18,5 +19,6 @@ export const useAnnotationTool = () => ({
   fontSize,
   highlightOpacity,
   pendingImage,
-  selectedAnnotationId
+  selectedAnnotationId,
+  whiteoutFill
 })

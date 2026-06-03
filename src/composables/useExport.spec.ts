@@ -11,10 +11,12 @@ vi.mock('@/services/pdf/exporter', () => ({
 
 const messageError = vi.fn()
 const messageWarning = vi.fn()
+const messageInfo = vi.fn()
 vi.mock('element-plus', () => ({
   ElMessage: {
     error: (...args: unknown[]) => messageError(...args),
-    warning: (...args: unknown[]) => messageWarning(...args)
+    warning: (...args: unknown[]) => messageWarning(...args),
+    info: (...args: unknown[]) => messageInfo(...args)
   }
 }))
 
@@ -32,10 +34,11 @@ const seed = () => {
   return store
 }
 
-const result = (bytes: Uint8Array) => ({
+const result = (bytes: Uint8Array, hasWhiteouts = false) => ({
   bytes,
   imageEmbedErrors: [],
-  cjkFontFetchErrors: []
+  cjkFontFetchErrors: [],
+  hasWhiteouts
 })
 
 describe('useExport', () => {
@@ -44,6 +47,7 @@ describe('useExport', () => {
     exportRangeToBytesMock.mockReset()
     messageError.mockReset()
     messageWarning.mockReset()
+    messageInfo.mockReset()
     vi.restoreAllMocks()
   })
 
@@ -111,7 +115,8 @@ describe('useExport', () => {
       imageEmbedErrors: [
         { pageNumber: 2, annotationId: 'img-7', reason: 'unsupported chroma' }
       ],
-      cjkFontFetchErrors: []
+      cjkFontFetchErrors: [],
+      hasWhiteouts: false
     })
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fake')
@@ -134,7 +139,8 @@ describe('useExport', () => {
       imageEmbedErrors: [],
       cjkFontFetchErrors: [
         { pageNumber: 1, annotationId: 'cjk-3', reason: 'Failed to fetch' }
-      ]
+      ],
+      hasWhiteouts: false
     })
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fake')
@@ -149,5 +155,35 @@ describe('useExport', () => {
     expect(msg).toContain('cjk-3')
     expect(msg).toContain('page 1')
     expect(msg).toMatch(/Chinese font/i)
+  })
+
+  it('surfaces a non-blocking disclosure when the export contains whiteouts', async () => {
+    seed()
+    exportToBytesMock.mockResolvedValue(result(new Uint8Array([0x25]), true))
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fake')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+
+    const { exportFull } = useExport()
+    const ok = await exportFull()
+    expect(ok).toBe(true)
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    expect(messageInfo).toHaveBeenCalledTimes(1)
+    const msg = messageInfo.mock.calls[0]?.[0] as { message: string } | string
+    const text = typeof msg === 'string' ? msg : msg.message
+    expect(text).toMatch(/白块|whiteout/i)
+    expect(text).toMatch(/原始|underlying|内容流|content stream/i)
+  })
+
+  it('does not show the whiteout disclosure when there are no whiteouts', async () => {
+    seed()
+    exportToBytesMock.mockResolvedValue(result(new Uint8Array([0x25]), false))
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fake')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+
+    const { exportFull } = useExport()
+    await exportFull()
+    expect(messageInfo).not.toHaveBeenCalled()
   })
 })

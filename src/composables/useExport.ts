@@ -49,6 +49,16 @@ const reportCjkFontErrors = (errors: CjkFontFetchError[]): void => {
   )
 }
 
+const reportWhiteoutDisclosure = (hasWhiteouts: boolean): void => {
+  if (!hasWhiteouts) return
+  ElMessage.info({
+    message:
+      '白块仅遮挡显示；原始内容仍存在于源 PDF 内容流中。如需真正删除内容，请使用专业 redaction 工具。',
+    duration: 8000,
+    showClose: true
+  })
+}
+
 const finishExport = (
   result: ExportResult,
   fileName: string
@@ -56,6 +66,7 @@ const finishExport = (
   triggerDownload(result.bytes, fileName)
   reportEmbedErrors(result.imageEmbedErrors)
   reportCjkFontErrors(result.cjkFontFetchErrors)
+  reportWhiteoutDisclosure(result.hasWhiteouts)
   return true
 }
 

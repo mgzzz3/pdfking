@@ -5,14 +5,16 @@ import { useFileDialog } from '@vueuse/core'
 import { useAnnotationTool, type Tool } from '@/composables/useAnnotationTool'
 import { validateImageFile } from '@/composables/useImageFile'
 
-const { activeTool, color, strokeWidth, fontSize, pendingImage } = useAnnotationTool()
+const { activeTool, color, strokeWidth, fontSize, pendingImage, whiteoutFill } =
+  useAnnotationTool()
 
 const tools: { value: Tool; label: string }[] = [
   { value: 'select', label: 'Select' },
   { value: 'text', label: 'Text' },
   { value: 'highlight', label: 'Highlight' },
   { value: 'draw', label: 'Draw' },
-  { value: 'image', label: 'Image' }
+  { value: 'image', label: 'Image' },
+  { value: 'whiteout', label: 'Whiteout' }
 ]
 
 const { open, onChange, onCancel, reset } = useFileDialog({
@@ -85,7 +87,7 @@ watch(activeTool, (next) => {
       </button>
     </div>
     <label
-      v-if="activeTool !== 'image'"
+      v-if="activeTool !== 'image' && activeTool !== 'whiteout'"
       class="annotation-toolbar__field"
       data-testid="annotation-color-field"
     >
@@ -94,6 +96,19 @@ watch(activeTool, (next) => {
         v-model="color"
         type="color"
         data-testid="annotation-color"
+        class="annotation-toolbar__color"
+      />
+    </label>
+    <label
+      v-if="activeTool === 'whiteout'"
+      class="annotation-toolbar__field"
+      data-testid="annotation-whiteout-field"
+    >
+      <span class="annotation-toolbar__label">Fill</span>
+      <input
+        v-model="whiteoutFill"
+        type="color"
+        data-testid="annotation-whiteout-fill"
         class="annotation-toolbar__color"
       />
     </label>

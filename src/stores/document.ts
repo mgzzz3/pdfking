@@ -61,13 +61,29 @@ export type ImageAnnotation = {
   rotation: number
 }
 
-export type Annotation = TextAnnotation | HighlightAnnotation | DrawAnnotation | ImageAnnotation
+export type WhiteoutAnnotation = {
+  id: string
+  kind: 'whiteout'
+  x: number
+  y: number
+  w: number
+  h: number
+  fill: string
+}
+
+export type Annotation =
+  | TextAnnotation
+  | HighlightAnnotation
+  | DrawAnnotation
+  | ImageAnnotation
+  | WhiteoutAnnotation
 
 export type AnnotationDraft =
   | Omit<TextAnnotation, 'id'>
   | Omit<HighlightAnnotation, 'id'>
   | Omit<DrawAnnotation, 'id'>
   | Omit<ImageAnnotation, 'id'>
+  | Omit<WhiteoutAnnotation, 'id'>
 
 type Op =
   | { kind: 'rotate'; pageId: string; prev: Rotation; next: Rotation }

@@ -5,7 +5,8 @@ import type {
   DrawAnnotation,
   ImageAnnotation,
   PdfSource,
-  TextAnnotation
+  TextAnnotation,
+  WhiteoutAnnotation
 } from '@/stores/document'
 
 const decodePageContentStream = async (bytes: Uint8Array, pageIndex: number): Promise<string> => {
@@ -429,6 +430,102 @@ describe('exporter', () => {
       expect(result.imageEmbedErrors).toHaveLength(0)
       const reloaded = await PDFDocument.load(result.bytes)
       expect(reloaded.getPage(0).getRotation().angle).toBe(90)
+    })
+  })
+
+  describe('whiteout annotations', () => {
+    const whiteoutAnn = (overrides: Partial<WhiteoutAnnotation> = {}): WhiteoutAnnotation => ({
+      id: 'wo1',
+      kind: 'whiteout',
+      x: 50,
+      y: 100,
+      w: 80,
+      h: 14,
+      fill: '#FFFFFF',
+      ...overrides
+    })
+
+    it('bakes a whiteout as a filled rectangle at the stored coordinates', async () => {
+      const input: ExportInput = {
+        sources: [source],
+        pages: [pageRef('p1', 0)],
+        annotations: { p1: [whiteoutAnn({ x: 50, y: 100, w: 80, h: 14 })] }
+      }
+      const result = await exportToBytes(input)
+      const stream = await decodePageContentStream(result.bytes, 0)
+      // pdf-lib's drawRectangle emits a translate (cm) to the rect origin, then a path
+      // of the rect dimensions, then a fill operator.
+      expect(stream).toMatch(/1 0 0 1 50 100 cm/)
+      expect(stream).toMatch(/0 14 l/)
+      expect(stream).toMatch(/80 14 l/)
+      expect(stream).toMatch(/80 0 l/)
+      expect(stream).toMatch(/\bf\b/) // fill operator
+    })
+
+    it('round-trips the fill color through hex→RGB conversion', async () => {
+      const input: ExportInput = {
+        sources: [source],
+        pages: [pageRef('p1', 0)],
+        annotations: { p1: [whiteoutAnn({ fill: '#FFCC00' })] }
+      }
+      const result = await exportToBytes(input)
+      const stream = await decodePageContentStream(result.bytes, 0)
+      // #FFCC00 → r=1, g=0.8, b=0; pdf-lib emits `1 0.8 0 rg` (non-stroking color)
+      expect(stream).toMatch(/1\s+0\.8\s+0\s+rg/)
+    })
+
+    it('exposes hasWhiteouts=true on the export result when any page has a whiteout', async () => {
+      const input: ExportInput = {
+        sources: [source],
+        pages: [pageRef('p1', 0)],
+        annotations: { p1: [whiteoutAnn()] }
+      }
+      const result = await exportToBytes(input)
+      expect(result.hasWhiteouts).toBe(true)
+    })
+
+    it('exposes hasWhiteouts=false when no whiteouts exist', async () => {
+      const input: ExportInput = {
+        sources: [source],
+        pages: [pageRef('p1', 0)],
+        annotations: {}
+      }
+      const result = await exportToBytes(input)
+      expect(result.hasWhiteouts).toBe(false)
+    })
+
+    it('draws a whiteout *before* a text annotation that follows it in the array (text on top)', async () => {
+      const whiteout: WhiteoutAnnotation = {
+        id: 'wo1',
+        kind: 'whiteout',
+        x: 50,
+        y: 100,
+        w: 100,
+        h: 20,
+        fill: '#FFFFFF'
+      }
+      const text: TextAnnotation = {
+        id: 'tx1',
+        kind: 'text',
+        x: 55,
+        y: 105,
+        text: 'NEW',
+        fontSize: 16,
+        color: '#000000'
+      }
+      const input: ExportInput = {
+        sources: [source],
+        pages: [pageRef('p1', 0)],
+        annotations: { p1: [whiteout, text] }
+      }
+      const result = await exportToBytes(input)
+      const stream = await decodePageContentStream(result.bytes, 0)
+      const rectIdx = stream.search(/1 0 0 1 50 100 cm/)
+      // 'NEW' = 0x4E 0x45 0x57
+      const tjIdx = stream.search(/<4E4557>\s*Tj/i)
+      expect(rectIdx).toBeGreaterThanOrEqual(0)
+      expect(tjIdx).toBeGreaterThanOrEqual(0)
+      expect(rectIdx).toBeLessThan(tjIdx)
     })
   })
 })

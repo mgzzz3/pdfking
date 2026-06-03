@@ -49,11 +49,14 @@ const dispatchPointer = (
 
 describe('AnnotationLayer', () => {
   beforeEach(() => {
-    const { activeTool, color, strokeWidth, fontSize } = useAnnotationTool()
+    const { activeTool, color, strokeWidth, fontSize, selectedAnnotationId, whiteoutFill } =
+      useAnnotationTool()
     activeTool.value = 'select'
     color.value = '#FF0000'
     strokeWidth.value = 2
     fontSize.value = 16
+    selectedAnnotationId.value = null
+    whiteoutFill.value = '#FFFFFF'
   })
 
   it('does nothing on click when the active tool is "select"', () => {
@@ -170,6 +173,79 @@ describe('AnnotationLayer', () => {
     dispatchPointer(layer, 'pointerdown', 100, 100)
     expect(store.annotations[page.id]).toBeUndefined()
     wrapper.unmount()
+  })
+
+  describe('whiteout tool', () => {
+    it('creates a whiteout annotation after a drag (left-to-right)', () => {
+      const { store, page } = setup()
+      const { activeTool, whiteoutFill, selectedAnnotationId } = useAnnotationTool()
+      activeTool.value = 'whiteout'
+      whiteoutFill.value = '#FFCC00'
+      const wrapper = mount(AnnotationLayer, {
+        props: { page, viewport: fakeViewport() },
+        attachTo: document.body
+      })
+      const layer = wrapper.find('[data-testid="annotation-layer"]').element as HTMLElement
+      dispatchPointer(layer, 'pointerdown', 100, 200)
+      dispatchPointer(layer, 'pointermove', 200, 240)
+      dispatchPointer(layer, 'pointerup', 200, 240)
+      const list = store.annotations[page.id]
+      expect(list).toHaveLength(1)
+      const a = list?.[0]
+      expect(a?.kind).toBe('whiteout')
+      if (a?.kind !== 'whiteout') return
+      // fakeViewport y-flip: screen (100,200)→pdf(100,600); (200,240)→pdf(200,560)
+      // so PDF rect: x=100, y=560, w=100, h=40
+      expect(a.x).toBeCloseTo(100, 5)
+      expect(a.y).toBeCloseTo(560, 5)
+      expect(a.w).toBeCloseTo(100, 5)
+      expect(a.h).toBeCloseTo(40, 5)
+      expect(a.fill).toBe('#FFCC00')
+      expect(selectedAnnotationId.value).toBe(a.id)
+      expect(activeTool.value).toBe('whiteout')
+      wrapper.unmount()
+    })
+
+    it('handles a right-to-left/upward drag with a positive rectangle', () => {
+      const { store, page } = setup()
+      const { activeTool } = useAnnotationTool()
+      activeTool.value = 'whiteout'
+      const wrapper = mount(AnnotationLayer, {
+        props: { page, viewport: fakeViewport() },
+        attachTo: document.body
+      })
+      const layer = wrapper.find('[data-testid="annotation-layer"]').element as HTMLElement
+      dispatchPointer(layer, 'pointerdown', 200, 240)
+      dispatchPointer(layer, 'pointermove', 100, 200)
+      dispatchPointer(layer, 'pointerup', 100, 200)
+      const list = store.annotations[page.id]
+      expect(list).toHaveLength(1)
+      const a = list?.[0]
+      expect(a?.kind).toBe('whiteout')
+      if (a?.kind !== 'whiteout') return
+      expect(a.x).toBeCloseTo(100, 5)
+      expect(a.y).toBeCloseTo(560, 5)
+      expect(a.w).toBeCloseTo(100, 5)
+      expect(a.h).toBeCloseTo(40, 5)
+      wrapper.unmount()
+    })
+
+    it('ignores sub-threshold drags (< 2pt on either axis)', () => {
+      const { store, page } = setup()
+      const { activeTool } = useAnnotationTool()
+      activeTool.value = 'whiteout'
+      const wrapper = mount(AnnotationLayer, {
+        props: { page, viewport: fakeViewport() },
+        attachTo: document.body
+      })
+      const layer = wrapper.find('[data-testid="annotation-layer"]').element as HTMLElement
+      // 1pt × 1pt drag (under fakeViewport, screen 1px == 1pt)
+      dispatchPointer(layer, 'pointerdown', 50, 50)
+      dispatchPointer(layer, 'pointermove', 51, 51)
+      dispatchPointer(layer, 'pointerup', 51, 51)
+      expect(store.annotations[page.id] ?? []).toHaveLength(0)
+      wrapper.unmount()
+    })
   })
 
   it('creates a draw annotation containing an SVG path with draw tool active', () => {
